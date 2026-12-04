@@ -41,4 +41,6 @@ controllerMetrics:
     protocol: TCP
     targetPort: 8443
   type: ClusterIP
+# Secrets used to pull the controller image from a private registry, e.g. [{name: my-regcred}].
+imagePullSecrets: []
 kubernetesClusterDomain: cluster.local

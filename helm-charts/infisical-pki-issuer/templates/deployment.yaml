@@ -49,6 +49,9 @@ spec:
         8 }}
       serviceAccountName: {{ include "infisical-pki-issuer.fullname" . }}-controller-manager
       terminationGracePeriodSeconds: 10
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.controllerManager.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
