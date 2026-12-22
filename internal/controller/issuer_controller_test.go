@@ -101,6 +101,33 @@ var _ = Describe("Issuer Controller", func() {
 		_, _ = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 	}
 
+	DescribeTable("requires the GCP sign-in method when GCP settings are present", func(newIssuer func(issuerapi.IssuerSpec) client.Object) {
+		spec := issuerapi.IssuerSpec{
+			URL:         "https://app.infisical.com",
+			Application: "app",
+			Profile:     "profile",
+			Authentication: issuerapi.Authentication{
+				Method: issuerapi.AuthMethodUniversal,
+				GCPIDToken: &issuerapi.GCPIDTokenAuthConfig{
+					IdentityIDRef:     issuerapi.SecretReference{Name: "identity", Namespace: namespace, Key: "id"},
+					ServiceAccountRef: issuerapi.NamespacedName{Name: "certificate-issuer", Namespace: namespace},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, newIssuer(spec), client.DryRunAll)).To(
+			MatchError(ContainSubstring("Set method to gcpIdToken when gcpIdToken settings are present")))
+
+		spec.Authentication.Method = issuerapi.AuthMethodGCPIDToken
+		Expect(k8sClient.Create(ctx, newIssuer(spec), client.DryRunAll)).To(Succeed())
+	},
+		Entry("Issuer", func(spec issuerapi.IssuerSpec) client.Object {
+			return &issuerapi.Issuer{ObjectMeta: metav1.ObjectMeta{Name: "gcp-issuer", Namespace: namespace}, Spec: spec}
+		}),
+		Entry("ClusterIssuer", func(spec issuerapi.IssuerSpec) client.Object {
+			return &issuerapi.ClusterIssuer{ObjectMeta: metav1.ObjectMeta{Name: "gcp-issuer"}, Spec: spec}
+		}),
+	)
+
 	It("sets Ready=Unknown with reason 'First seen' on the first reconcile", func() {
 		reconciler = newReconciler(nil)
 		name := createIssuer("issuer-first-seen", "missing-secret")
@@ -138,6 +165,25 @@ var _ = Describe("Issuer Controller", func() {
 		Expect(cond).NotTo(BeNil())
 		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 		Expect(cond.Message).To(Equal("Success"))
+	})
+
+	It("scopes the cached login to the issuer object", func() {
+		reconciler = newReconciler(nil)
+		var key cache.ClientCacheKey
+		reconciler.HealthCheckerBuilder = func(_ client.Client, _ *auth.Resolver, _ *issuerapi.IssuerSpec, k cache.ClientCacheKey, _ string) (signer.HealthChecker, error) {
+			key = k
+			return &fakeHealthChecker{}, nil
+		}
+		createCredentialsSecret("issuer-cache-key-credentials")
+		name := createIssuer("issuer-cache-key", "issuer-cache-key-credentials")
+
+		reconcileOnce(name) // First seen
+		reconcileOnce(name) // Validate + Check
+
+		issuer := &issuerapi.Issuer{}
+		Expect(k8sClient.Get(ctx, name, issuer)).To(Succeed())
+		Expect(issuer.UID).NotTo(BeEmpty())
+		Expect(key.UID).To(Equal(issuer.UID))
 	})
 
 	It("sets Ready=False when the health check fails", func() {

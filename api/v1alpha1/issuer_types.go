@@ -31,7 +31,7 @@ type NamespacedName struct {
 }
 
 // AuthMethod selects which Machine Identity authentication method the issuer uses.
-// +kubebuilder:validation:Enum=universal;kubernetes;tlsCert
+// +kubebuilder:validation:Enum=universal;kubernetes;tlsCert;gcpIdToken
 type AuthMethod string
 
 // Supported Machine Identity authentication methods.
@@ -39,12 +39,14 @@ const (
 	AuthMethodUniversal  AuthMethod = "universal"
 	AuthMethodKubernetes AuthMethod = "kubernetes"
 	AuthMethodTLSCert    AuthMethod = "tlsCert"
+	AuthMethodGCPIDToken AuthMethod = "gcpIdToken"
 )
 
 // Authentication defines how the issuer authenticates with Infisical. Set a
 // method and fill in the matching config block.
+// +kubebuilder:validation:XValidation:rule="!has(self.gcpIdToken) || self.method == 'gcpIdToken'",message="Set method to gcpIdToken when gcpIdToken settings are present"
 type Authentication struct {
-	// Method selects the authentication method. One of "universal", "kubernetes" or "tlsCert".
+	// Method selects the authentication method. One of "universal", "kubernetes", "tlsCert" or "gcpIdToken".
 	// +kubebuilder:validation:Required
 	Method AuthMethod `json:"method"`
 
@@ -59,6 +61,10 @@ type Authentication struct {
 	// TLSCert holds the configuration for TLS Certificate Auth. Required when method is "tlsCert".
 	// +optional
 	TLSCert *TLSCertAuthConfig `json:"tlsCert,omitempty"`
+
+	// GCPIDToken holds the configuration for GCP ID Token Auth. Required when method is "gcpIdToken".
+	// +optional
+	GCPIDToken *GCPIDTokenAuthConfig `json:"gcpIdToken,omitempty"`
 }
 
 // UniversalAuthConfig authenticates with a Machine Identity client ID and secret,
@@ -103,6 +109,19 @@ type TLSCertAuthConfig struct {
 	// ClientKeyRef references the Secret key holding the PEM private key for the client certificate.
 	// +kubebuilder:validation:Required
 	ClientKeyRef SecretReference `json:"clientKeyRef"`
+}
+
+// GCPIDTokenAuthConfig authenticates as the Google service account linked to a
+// Kubernetes service account through GKE Workload Identity.
+type GCPIDTokenAuthConfig struct {
+	// IdentityIDRef references the Secret key holding the Machine Identity ID.
+	// +kubebuilder:validation:Required
+	IdentityIDRef SecretReference `json:"identityIdRef"`
+
+	// ServiceAccountRef is the service account to sign in to Google as. Its
+	// "iam.gke.io/gcp-service-account" annotation names the linked Google service account.
+	// +kubebuilder:validation:Required
+	ServiceAccountRef NamespacedName `json:"serviceAccountRef"`
 }
 
 // TLSConfig configures how the issuer trusts the Infisical instance's TLS certificate.

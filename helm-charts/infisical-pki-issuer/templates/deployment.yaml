@@ -1,3 +1,6 @@
+{{- $image := .Values.controllerManager.manager.image }}
+{{- $tag := $image.tag | default .Chart.AppVersion | toString }}
+{{- $usesLatest := eq $tag "latest" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,6 +18,9 @@ spec:
     metadata:
       labels:
         control-plane: controller-manager
+        {{- if $usesLatest }}
+        helm.sh/chart: {{ include "infisical-pki-issuer.chart" . }}
+        {{- end }}
       {{- include "infisical-pki-issuer.selectorLabels" . | nindent 8 }}
       annotations:
         kubectl.kubernetes.io/default-container: manager
@@ -26,8 +32,10 @@ spec:
         env:
         - name: KUBERNETES_CLUSTER_DOMAIN
           value: {{ quote .Values.kubernetesClusterDomain }}
-        image: {{ .Values.controllerManager.manager.image.repository }}:{{ .Values.controllerManager.manager.image.tag
-          | default .Chart.AppVersion }}
+        image: {{ $image.repository }}:{{ $tag }}
+        {{- if $usesLatest }}
+        imagePullPolicy: Always
+        {{- end }}
         livenessProbe:
           httpGet:
             path: /healthz

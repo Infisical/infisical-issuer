@@ -37,6 +37,16 @@ Infisical PKI Issuer is an addon (see https://cert-manager.io/docs/configuration
 
 For information on how to use the issuer, please refer to the [Infisical PKI documentation](https://infisical.com/docs/documentation/platform/pki/overview).
 
+## Replacing an issuer with different credentials
+
+Keep the current issuer and its credentials active while it finishes pending certificate requests. If the replacement identity cannot read those requests in Infisical, the controller can fail them even after Infisical approves them.
+
+1. Stop sending new requests to the current issuer. Use a separate issuer for new requests if issuance must continue during the change.
+2. Check Kubernetes CertificateRequests whose `spec.issuerRef` matches the issuer's group, kind, and name. For an Issuer, check its namespace. For a ClusterIssuer, check all namespaces.
+3. Approve any outstanding Infisical requests that should issue. Wait for each corresponding Kubernetes CertificateRequest to show `Ready=True`, then replace the issuer.
+
+See the [cert-manager CertificateRequest conditions](https://cert-manager.io/docs/usage/certificaterequest/#ready) for how to interpret the status.
+
 ## Security
 
 Please do not file GitHub issues or post on our public forum for security vulnerabilities, as they are public!

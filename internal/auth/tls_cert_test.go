@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -171,11 +172,13 @@ var _ = Describe("TLS Certificate Auth", func() {
 			DeferCleanup(server.Close)
 
 			serverCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+			host := strings.Replace(server.URL, "https://", "https://proxy-user:proxy-password@", 1)
 			_, err := auth.NewTLSCertAuth(k8sClient).Authenticate(ctx,
-				&model.InfisicalConnection{Host: server.URL, CaCertificate: string(serverCA)},
+				&model.InfisicalConnection{Host: host, CaCertificate: string(serverCA)},
 				tlsCertSpec(server.URL, secret, namespace), namespace)
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(wantErr))
+			Expect(err.Error()).ToNot(ContainSubstring("proxy-password"))
 		},
 		Entry("a 200 HTML page", http.StatusOK, "<html>login</html>", "returned no access token"),
 		Entry("a 401 from Infisical", http.StatusUnauthorized, `{"message":"Certificate not allowed"}`, "Certificate not allowed"),

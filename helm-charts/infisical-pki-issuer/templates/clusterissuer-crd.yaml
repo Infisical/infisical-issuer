@@ -48,6 +48,45 @@ spec:
                 description: Authentication selects and configures the Machine Identity
                   auth method.
                 properties:
+                  gcpIdToken:
+                    description: GCPIDToken holds the configuration for GCP ID Token
+                      Auth. Required when method is "gcpIdToken".
+                    properties:
+                      identityIdRef:
+                        description: IdentityIDRef references the Secret key holding
+                          the Machine Identity ID.
+                        properties:
+                          key:
+                            description: Key within the Secret that holds the value.
+                            type: string
+                          name:
+                            description: Name of the Kubernetes Secret.
+                            type: string
+                          namespace:
+                            description: Namespace of the Kubernetes Secret.
+                            type: string
+                        required:
+                        - key
+                        - name
+                        - namespace
+                        type: object
+                      serviceAccountRef:
+                        description: |-
+                          ServiceAccountRef is the service account to sign in to Google as. Its
+                          "iam.gke.io/gcp-service-account" annotation names the linked Google service account.
+                        properties:
+                          name:
+                            type: string
+                          namespace:
+                            type: string
+                        required:
+                        - name
+                        - namespace
+                        type: object
+                    required:
+                    - identityIdRef
+                    - serviceAccountRef
+                    type: object
                   kubernetes:
                     description: Kubernetes holds the configuration for Kubernetes Auth.
                       Required when method is "kubernetes".
@@ -94,11 +133,12 @@ spec:
                     type: object
                   method:
                     description: Method selects the authentication method. One of "universal",
-                      "kubernetes" or "tlsCert".
+                      "kubernetes", "tlsCert" or "gcpIdToken".
                     enum:
                     - universal
                     - kubernetes
                     - tlsCert
+                    - gcpIdToken
                     type: string
                   tlsCert:
                     description: TLSCert holds the configuration for TLS Certificate
@@ -210,6 +250,9 @@ spec:
                 required:
                 - method
                 type: object
+                x-kubernetes-validations:
+                - message: Set method to gcpIdToken when gcpIdToken settings are present
+                  rule: '!has(self.gcpIdToken) || self.method == ''gcpIdToken'''
               profile:
                 description: Profile is the name of the Certificate Profile to issue
                   with.

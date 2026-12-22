@@ -143,7 +143,7 @@ func (r *IssuerReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
 		return ctrl.Result{}, fmt.Errorf("%w: %w", errValidateSpec, err)
 	}
 
-	cacheKey := cache.ClientCacheKey{Name: req.Name, Namespace: req.Namespace, Generation: issuer.GetGeneration()}
+	cacheKey := cache.ClientCacheKey{Name: req.Name, Namespace: req.Namespace, UID: issuer.GetUID(), Generation: issuer.GetGeneration()}
 	checker, err := r.HealthCheckerBuilder(r.Client, r.AuthResolver, issuerSpec, cacheKey, resourceNamespace)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("%w: %w", errHealthCheckerBuilder, err)

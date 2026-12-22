@@ -43,7 +43,7 @@ func (k *kubernetesAuth) Authenticate(ctx context.Context, conn *model.Infisical
 		return nil, err
 	}
 
-	token, err := util.MintServiceAccountToken(ctx, k.client, cfg.ServiceAccountRef, resourceNamespace, cfg.ServiceAccountTokenAudiences)
+	token, err := util.MintServiceAccountToken(ctx, k.client, cfg.ServiceAccountRef, resourceNamespace, ".spec.authentication.kubernetes.serviceAccountRef", cfg.ServiceAccountTokenAudiences)
 	if err != nil {
 		return nil, err
 	}

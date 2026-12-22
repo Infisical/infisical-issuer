@@ -12,15 +12,10 @@ import (
 	"github.com/Infisical/infisical-issuer/api/v1alpha1"
 	"github.com/Infisical/infisical-issuer/internal/model"
 	"github.com/Infisical/infisical-issuer/internal/util"
-	"github.com/go-resty/resty/v2"
-	infisical "github.com/infisical/go-sdk"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const (
-	tlsCertAuthLoginPath    = "/api/v1/auth/tls-cert-auth/login"
-	tlsCertAuthLoginTimeout = 30 * time.Second
-)
+const tlsCertAuthLoginPath = "/api/v1/auth/tls-cert-auth/login"
 
 type tlsCertAuth struct {
 	client client.Client
@@ -118,23 +113,9 @@ func (t *tlsCertAuth) Authenticate(ctx context.Context, conn *model.InfisicalCon
 		return nil, err
 	}
 
-	var cred infisical.MachineIdentityCredential
-	res, err := resty.New().
-		SetTimeout(tlsCertAuthLoginTimeout).
-		SetTLSClientConfig(tlsConfig).
-		R().
-		SetContext(ctx).
-		SetBody(tlsCertAuthLoginRequest{IdentityID: identityID}).
-		SetResult(&cred).
-		Post(strings.TrimRight(conn.Host, "/") + tlsCertAuthLoginPath)
+	cred, err := postLogin(ctx, conn.Host, tlsConfig, tlsCertAuthLoginPath, tlsCertAuthLoginRequest{IdentityID: identityID}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("unable to authenticate with TLS Certificate Auth: %w", err)
-	}
-	if res.IsError() {
-		return nil, fmt.Errorf("unable to authenticate with TLS Certificate Auth: %s", util.DescribeErrorResponse(res))
-	}
-	if cred.AccessToken == "" {
-		return nil, fmt.Errorf("unable to authenticate with TLS Certificate Auth: %s returned no access token; check that the issuer URL points at the Infisical API", res.Request.URL)
 	}
 
 	return &model.AuthenticationResult{

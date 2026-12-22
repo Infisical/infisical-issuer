@@ -84,6 +84,16 @@ var _ = Describe("AuthCache", func() {
 			Expect(result.AccessToken()).To(Equal("old"))
 		})
 
+		It("should treat keys that differ only by UID as distinct", func() {
+			deleted := cache.ClientCacheKey{Name: "iss", Namespace: "default", UID: "deleted", Generation: 1}
+			recreated := cache.ClientCacheKey{Name: "iss", Namespace: "default", UID: "recreated", Generation: 1}
+
+			Expect(authCache.Set(deleted, newAuthResult("old"), 30*time.Second)).To(BeTrue())
+
+			_, found := authCache.Get(recreated)
+			Expect(found).To(BeFalse(), "a recreated issuer must not hit the deleted issuer's token")
+		})
+
 		It("should delete a cached entry", func() {
 			authCache.Set(key, newAuthResult("token-1"), 30*time.Second)
 
