@@ -126,11 +126,12 @@ var _ = Describe("GCP ID Token Auth", func() {
 
 			spec := newSpec()
 			_, err := auth.NewGCPIDTokenAuth(k8sClient).Authenticate(ctx, &model.InfisicalConnection{Host: spec.URL}, spec, namespace)
-			Expect(err).To(MatchError(ContainSubstring(wantErr)))
+			Expect(err).To(MatchError(MatchRegexp(wantErr)))
 			Expect(len(err.Error())).To(BeNumerically("<", 3000))
 		},
+		// The metadata SDK can cache the project ID after a successful exchange.
 		Entry("shortens an error below the response limit", 40000,
-			"unable to read the GKE cluster's details from Google's metadata server; this login needs GKE with Workload Identity: unable to get the project ID: compute: Received 403"),
+			`unable to read the GKE cluster's details from Google's metadata server; this login needs GKE with Workload Identity: unable to get the (project ID|cluster location): compute: Received 403`),
 		Entry("names the metadata server when the response exceeds the limit", 80*1024,
 			"Google metadata server sign-in response exceeds 64 KiB"),
 	)

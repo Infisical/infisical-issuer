@@ -41,7 +41,8 @@ const (
 )
 
 type gcpIDTokenAuth struct {
-	client client.Client
+	client              client.Client
+	googleClientOptions []option.ClientOption
 }
 
 var gkeMetadataClient = metadata.NewClient(&http.Client{
@@ -193,7 +194,7 @@ func (g *gcpIDTokenAuth) idToken(ctx context.Context, identities *gcpIdentities,
 		return "", err
 	}
 
-	stsService, err := newGoogleSTSClient(ctx)
+	stsService, err := newGoogleSTSClient(ctx, g.googleClientOptions...)
 	if err != nil {
 		return "", fmt.Errorf("unable to create the Google STS client: %w", err)
 	}
@@ -213,7 +214,7 @@ func (g *gcpIDTokenAuth) idToken(ctx context.Context, identities *gcpIdentities,
 		return "", errors.New("the Google STS response has no access token")
 	}
 
-	iamService, err := newGoogleIAMCredentialsClient(ctx, federatedToken.AccessToken)
+	iamService, err := newGoogleIAMCredentialsClient(ctx, federatedToken.AccessToken, g.googleClientOptions...)
 	if err != nil {
 		return "", fmt.Errorf("unable to create the Google IAM Credentials client: %w", err)
 	}
@@ -234,16 +235,16 @@ func (g *gcpIDTokenAuth) idToken(ctx context.Context, identities *gcpIdentities,
 	return idToken.Token, nil
 }
 
-func newGoogleSTSClient(ctx context.Context) (*sts.Service, error) {
+func newGoogleSTSClient(ctx context.Context, options ...option.ClientOption) (*sts.Service, error) {
 	// The STS exchange uses the token in the request body as its only credential.
 	client, err := googleLoginHTTPClient(ctx, "Google STS", option.WithoutAuthentication())
 	if err != nil {
 		return nil, err
 	}
-	return sts.NewService(ctx, client, googleLoginNoLogs)
+	return sts.NewService(ctx, append([]option.ClientOption{client, googleLoginNoLogs}, options...)...)
 }
 
-func newGoogleIAMCredentialsClient(ctx context.Context, accessToken string) (*iamcredentials.Service, error) {
+func newGoogleIAMCredentialsClient(ctx context.Context, accessToken string, options ...option.ClientOption) (*iamcredentials.Service, error) {
 	credentials := &google.Credentials{TokenSource: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: accessToken})}
 	// Supply the exchanged token to both Google auth implementations so the
 	// client can never fall back to application default credentials.
@@ -254,7 +255,7 @@ func newGoogleIAMCredentialsClient(ctx context.Context, accessToken string) (*ia
 	if err != nil {
 		return nil, err
 	}
-	return iamcredentials.NewService(ctx, client, googleLoginNoLogs)
+	return iamcredentials.NewService(ctx, append([]option.ClientOption{client, googleLoginNoLogs}, options...)...)
 }
 
 func googleLoginHTTPClient(ctx context.Context, service string, options ...option.ClientOption) (option.ClientOption, error) {
