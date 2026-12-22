@@ -33,7 +33,9 @@ func DescribeErrorResponse(res *resty.Response) string {
 		}
 		return res.Status()
 	}
-	return fmt.Sprintf("%s from %s: the response is not from the Infisical API; check the issuer url and any proxy in front of Infisical", res.Status(), res.Request.URL)
+	// The rest of the address can contain credentials.
+	host := res.Request.RawRequest.URL.Hostname()
+	return fmt.Sprintf("%s from %q. The response is not from the Infisical API. Check the issuer URL and any proxy in front of Infisical", res.Status(), host)
 }
 
 // Infisical sends message as a string, or as a list of validation issues on 422.

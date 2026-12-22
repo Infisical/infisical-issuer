@@ -43,8 +43,20 @@ func ResolveSecretReference(ctx context.Context, c client.Client, ref v1alpha1.S
 	return strings.TrimSpace(string(val)), nil
 }
 
-func MintServiceAccountToken(ctx context.Context, c client.Client, ref v1alpha1.NamespacedName, resourceNamespace string, audiences []string) (string, error) {
-	if err := confineNamespace(ref.Namespace, resourceNamespace, ".spec.authentication.kubernetes.serviceAccountRef"); err != nil {
+func ResolveServiceAccountReference(ctx context.Context, c client.Client, ref v1alpha1.NamespacedName, resourceNamespace, fieldPath string) (*corev1.ServiceAccount, error) {
+	if err := confineNamespace(ref.Namespace, resourceNamespace, fieldPath); err != nil {
+		return nil, err
+	}
+
+	sa := &corev1.ServiceAccount{}
+	if err := c.Get(ctx, types.NamespacedName{Name: ref.Name, Namespace: resourceNamespace}, sa); err != nil {
+		return nil, fmt.Errorf("unable to fetch service account for %s (service account %s/%s): %w", fieldPath, resourceNamespace, ref.Name, err)
+	}
+	return sa, nil
+}
+
+func MintServiceAccountToken(ctx context.Context, c client.Client, ref v1alpha1.NamespacedName, resourceNamespace, fieldPath string, audiences []string) (string, error) {
+	if err := confineNamespace(ref.Namespace, resourceNamespace, fieldPath); err != nil {
 		return "", err
 	}
 

@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/Infisical/infisical-issuer/internal/model"
 	"github.com/Infisical/infisical-issuer/internal/util"
 	"github.com/go-logr/logr"
+	"github.com/go-resty/resty/v2"
 	infisical "github.com/infisical/go-sdk"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -25,7 +28,10 @@ type credentialFingerprinter interface {
 	Fingerprint(ctx context.Context, spec *v1alpha1.IssuerSpec, resourceNamespace string) (string, error)
 }
 
-const cacheTTLFraction = 0.7
+const (
+	cacheTTLFraction = 0.7
+	loginTimeout     = 30 * time.Second
+)
 
 type Resolver struct {
 	client     client.Client
@@ -44,6 +50,7 @@ func NewResolver(c client.Client, authCache *cache.AuthCache, logger logr.Logger
 	r.strategies[v1alpha1.AuthMethodUniversal] = NewUniversalAuth(c)
 	r.strategies[v1alpha1.AuthMethodKubernetes] = NewKubernetesAuth(c)
 	r.strategies[v1alpha1.AuthMethodTLSCert] = NewTLSCertAuth(c)
+	r.strategies[v1alpha1.AuthMethodGCPIDToken] = NewGCPIDTokenAuth(c)
 	return r
 }
 
@@ -155,4 +162,36 @@ func newSDKClient(ctx context.Context, conn *model.InfisicalConnection) infisica
 		CaCertificate:    conn.CaCertificate,
 		AutoTokenRefresh: infisical.BoolPtr(false),
 	})
+}
+
+// postLogin sends a login request that ends on a timeout or when ctx is done,
+// which the SDK's logins do not support. sanitizeRequestError can replace errors
+// from sending the request or reading the response before they reach callers.
+func postLogin(ctx context.Context, host string, tlsConfig *tls.Config, path string, body any, sanitizeRequestError func(error) error) (infisical.MachineIdentityCredential, error) {
+	var cred infisical.MachineIdentityCredential
+	loginClient := resty.New().SetTimeout(loginTimeout).SetTLSClientConfig(tlsConfig)
+	loginClient.SetTransport(loginResponseLimit{transport: loginClient.GetClient().Transport, service: "Infisical"})
+	res, err := loginClient.
+		R().
+		SetContext(ctx).
+		SetBody(body).
+		SetResult(&cred).
+		Post(strings.TrimRight(host, "/") + path)
+	if err != nil {
+		var tooLarge *loginResponseTooLargeError
+		if errors.As(err, &tooLarge) {
+			return cred, tooLarge
+		}
+		if sanitizeRequestError != nil {
+			err = sanitizeRequestError(err)
+		}
+		return cred, err
+	}
+	if res.IsError() {
+		return cred, errors.New(util.DescribeErrorResponse(res))
+	}
+	if cred.AccessToken == "" {
+		return cred, errors.New("Infisical login returned no access token; check that the issuer URL points at the Infisical API")
+	}
+	return cred, nil
 }

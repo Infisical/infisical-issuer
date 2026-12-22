@@ -65,6 +65,7 @@ type CertificateRequestReconciler struct {
 // +kubebuilder:rbac:groups=cert-manager.io,resources=certificaterequests/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get
 // +kubebuilder:rbac:groups="",resources=serviceaccounts/token,verbs=create
 
 func (r *CertificateRequestReconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ctrl.Result, err error) {
@@ -193,7 +194,7 @@ func (r *CertificateRequestReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return ctrl.Result{}, errIssuerNotReady
 	}
 
-	cacheKey := cache.ClientCacheKey{Name: issuerName.Name, Namespace: issuerName.Namespace, Generation: issuer.GetGeneration()}
+	cacheKey := cache.ClientCacheKey{Name: issuerName.Name, Namespace: issuerName.Namespace, UID: issuer.GetUID(), Generation: issuer.GetGeneration()}
 	signerObj, err := r.SignerBuilder(r.Client, r.AuthResolver, issuerSpec, cacheKey, resourceNamespace)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("%w: %w", errSignerBuilder, err)

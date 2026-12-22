@@ -6,18 +6,22 @@ import (
 
 	"github.com/Infisical/infisical-issuer/internal/model"
 	"github.com/dgraph-io/ristretto/v2"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 type ClientCacheKey struct {
 	Name      string
 	Namespace string
+	// UID is the issuer's metadata.uid. A recreated issuer starts again at
+	// generation 1 and must not reuse the deleted issuer's token.
+	UID types.UID
 	// Generation is the issuer's metadata.generation, so an in-place spec edit
 	// yields a new key and never reuses a stale token.
 	Generation int64
 }
 
 func (k ClientCacheKey) String() string {
-	return fmt.Sprintf("%s/%s/%d", k.Namespace, k.Name, k.Generation)
+	return fmt.Sprintf("%s/%s/%s/%d", k.Namespace, k.Name, k.UID, k.Generation)
 }
 
 type AuthCache struct {

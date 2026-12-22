@@ -1,8 +1,10 @@
 package util
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-resty/resty/v2"
@@ -19,7 +21,8 @@ func TestDescribeErrorResponse(t *testing.T) {
 			_, _ = w.Write([]byte(body))
 		}))
 		t.Cleanup(srv.Close)
-		res, err := resty.New().R().Get(srv.URL + "/api/v1/auth/tls-cert-auth/login")
+		host := strings.Replace(srv.URL, "http://", "http://proxy-user:proxy-password@", 1)
+		res, err := resty.New().R().Get(host + "/example-path/api/v1/auth/tls-cert-auth/login?example=query#example-fragment")
 		require.NoError(t, err)
 		return res
 	}
@@ -41,9 +44,8 @@ func TestDescribeErrorResponse(t *testing.T) {
 	})
 
 	t.Run("summarizes a response that is not from Infisical", func(t *testing.T) {
-		got := DescribeErrorResponse(respond(t, "text/html", "<html><body>400 The SSL certificate error</body></html>"))
-		assert.Contains(t, got, "400 Bad Request from ")
-		assert.Contains(t, got, "the response is not from the Infisical API")
-		assert.NotContains(t, got, "<html>")
+		res := respond(t, "text/html", "<html><body>400 The SSL certificate error</body></html>")
+		want := fmt.Sprintf("400 Bad Request from %q. The response is not from the Infisical API. Check the issuer URL and any proxy in front of Infisical", res.Request.RawRequest.URL.Hostname())
+		assert.Equal(t, want, DescribeErrorResponse(res))
 	})
 }

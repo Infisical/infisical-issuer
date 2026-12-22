@@ -51,7 +51,7 @@ var _ = Describe("CertificateRequest retries", func() {
 		)
 	}
 
-	It("records the Infisical request id for a certificate issued synchronously", func() {
+	It("scopes the cached login to the issuer object and records the Infisical request id", func() {
 		scheme := runtime.NewScheme()
 		Expect(issuerapi.AddToScheme(scheme)).To(Succeed())
 		Expect(cmapi.AddToScheme(scheme)).To(Succeed())
@@ -59,7 +59,7 @@ var _ = Describe("CertificateRequest retries", func() {
 
 		cr := newApprovedCR()
 		issuer := &issuerapi.Issuer{
-			ObjectMeta: metav1.ObjectMeta{Name: "issuer1", Namespace: "ns1"},
+			ObjectMeta: metav1.ObjectMeta{Name: "issuer1", Namespace: "ns1", UID: "issuer-uid"},
 			Status:     readyIssuerStatus(),
 		}
 		fakeClient := fake.NewClientBuilder().
@@ -68,7 +68,9 @@ var _ = Describe("CertificateRequest retries", func() {
 			WithStatusSubresource(cr, issuer).
 			Build()
 
-		issued := func(client.Client, *auth.Resolver, *issuerapi.IssuerSpec, cache.ClientCacheKey, string) (signer.Signer, error) {
+		var key cache.ClientCacheKey
+		issued := func(_ client.Client, _ *auth.Resolver, _ *issuerapi.IssuerSpec, k cache.ClientCacheKey, _ string) (signer.Signer, error) {
+			key = k
 			return &fakeSigner{result: signer.SignResult{
 				Certificate: []byte("fake signed certificate"),
 				CA:          []byte("fake signed certificate"),
@@ -87,6 +89,7 @@ var _ = Describe("CertificateRequest retries", func() {
 		name := types.NamespacedName{Namespace: "ns1", Name: "cr1"}
 		_, err := controller.Reconcile(ctrl.LoggerInto(context.TODO(), logr.Discard()), reconcile.Request{NamespacedName: name})
 		Expect(err).NotTo(HaveOccurred())
+		Expect(key.UID).To(BeEquivalentTo("issuer-uid"))
 
 		var after cmapi.CertificateRequest
 		Expect(fakeClient.Get(context.TODO(), name, &after)).To(Succeed())
